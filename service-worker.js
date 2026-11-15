@@ -1,9 +1,14 @@
 const CACHE_PREFIX = 'luckos-darts-';
-const CACHE_NAME = CACHE_PREFIX + 'v2';
+const CACHE_NAME = CACHE_PREFIX + 'v3';
 const APP_SHELL = './index.html';
 const LOCAL_ASSETS = [
     APP_SHELL, './manifest.json', './Lucko.png',
-    ...[72, 96, 128, 144, 152, 192, 284, 384, 512].map(size => `./icons/icon-${size}.png`)
+    './apple-touch-icon.png', './favicon.ico',
+    './icons/icon-284.png',
+    ...[57, 60, 72, 76, 114, 120, 144, 152, 167, 180].map(size => `./icons/apple-touch-icon-${size}.png`),
+    ...[48, 72, 96, 128, 144, 152, 180, 192, 256, 320, 384, 512, 768, 1024].map(size => `./icons/icon-${size}.png`),
+    ...[192, 512].map(size => `./icons/maskable-${size}.png`),
+    ...[16, 32, 48, 64].map(size => `./icons/favicon-${size}.png`)
 ];
 
 self.addEventListener('install', event => {
