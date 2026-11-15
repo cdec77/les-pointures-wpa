@@ -13,7 +13,7 @@
 
   1. PRÉSENTATION GÉNÉRALE & CONCEPT
   2. LES POINTS FORTS DE L'APPLICATION
-  3. GUIDE COMPLET DES 11 MODES DE JEU ET VARIANTES
+  3. GUIDE COMPLET DES 8 MODES DE JEU ET 20 VARIANTES
   4. L'INTERFACE UTILISATEUR COMPACTE & ULTRA-TACTILE
   5. LE SYSTÈME DE SYNTHÈSE VOCALE ET EFFETS AUDIO AVANCÉS
   6. ARCHITECTURE TECHNIQUE & PERFORMANCE DU CODE
@@ -50,9 +50,9 @@ actions, et animations visuelles explosives à chaque grand coup d'éclat.
 ================================================================================
 
 🚀 ZÉRO INSTALLATION, ZÉRO CONFIGURATION
-   Ouvrez le fichier HTML dans n'importe quel navigateur moderne (Mobile, 
-   Tablette, PC, Smart TV) et commencez à jouer immédiatement. L'application 
-   fonctionne à 100% côté client (Offline First).
+   Ouvrez index.html dans un navigateur moderne pour jouer. Pour installer
+   l'application et mettre ses fichiers en cache, servez le dossier complet
+   en HTTPS ou sur localhost, puis ouvrez la page une première fois en ligne.
 
 🧠 LE CERVEAU DU REPARTITEUR DE DOUBLE ET TRIPLE
    Un pavé numérique adaptatif révolutionnaire qui change de couleur en 
@@ -66,20 +66,19 @@ actions, et animations visuelles explosives à chaque grand coup d'éclat.
    et réagit même aux lancers mythiques avec des touches d'humour locales.
 
 📊 PERSISTANCE DES DONNÉES (LOCALSTORAGE)
-   Une coupure de batterie ? Un appel inattendu ? Aucun problème ! Vos joueurs, 
-   vos scores en cours, l'historique complet de la partie et vos configurations 
-   de langue sont sauvegardés instantanément dans la mémoire locale de votre 
-   appareil. Vous pouvez reprendre la partie exactement là où vous l'avez laissée.
+   Le navigateur conserve les joueurs et leur ordre, la langue, l'état de la
+   partie et l'historique d'annulation sur le même appareil. La partie reprend
+   à la réouverture jusqu'à ce que vous terminiez le match ou reveniez à l'accueil.
 
 ⚖️ GESTION DU MATCH ET SÉCURITÉ ANTI-ERREUR
    L'application gère nativement le système de manches (Legs), réorganise l'ordre 
-   des joueurs par un simple glisser/bouton, et dispose d'une fonction "UNDO" 
+   des joueurs par les boutons ▲ et ▼, et dispose d'une fonction "UNDO" 
    (Annuler) universelle et illimitée pour corriger la moindre erreur de saisie 
    sans jamais bloquer la partie.
 
 
 ================================================================================
-3. GUIDE COMPLET DES 11 MODES DE JEU ET VARIANTES
+3. GUIDE COMPLET DES 8 MODES DE JEU ET 20 VARIANTES
 ================================================================================
 
 L'application intègre une variété impressionnante de modes de jeu, reproduisant 
@@ -98,7 +97,7 @@ A. LE TRADITIONNEL "X01" (Variantes : 201, 301, 501)
      joueur suivant.
 
 --------------------------------------------------------------------------------
-B. LE CRICKET TACTIQUE (Variantes : Standard, Cut-Throat)
+B. LE CRICKET TACTIQUE (Variantes : Standard, Inversé (Cut-Throat))
 --------------------------------------------------------------------------------
    - CONCEPT : Les joueurs doivent "fermer" les secteurs clés de la cible : le 
      15, 16, 17, 18, 19, 20 et le BULL.
@@ -148,7 +147,7 @@ E. LE CRUEL "CHÂTEAU" (Variantes : 5, 10, 15 ou 20 Tours)
      le grand vainqueur.
 
 --------------------------------------------------------------------------------
-F. LE COMPACT "SHANGHAI" (Variantes : 7 Tours)
+F. LE COMPACT "SHANGHAI" (Variantes : 7, 14 ou 20 Tours)
 --------------------------------------------------------------------------------
    - CONCEPT : Un sprint de précision pure à travers la cible. Les joueurs 
      enchaînent les secteurs du 1 au 7 (ou plus selon variante).
@@ -159,11 +158,11 @@ F. LE COMPACT "SHANGHAI" (Variantes : 7 Tours)
      quel que soit son score ou celui de ses opposants !
 
 --------------------------------------------------------------------------------
-G. LE TERRIBLE "BÂTARD" (Variantes : 10 Tours)
+G. LE TERRIBLE "BÂTARD" (Variantes : 10, 15 ou 20 Tours)
 --------------------------------------------------------------------------------
-   - Un mode hybride sans pitié reprenant le principe du Capital, où les cibles 
-     changent de manière dynamique et où les lancers manqués détruisent votre 
-     propre tableau de marque. Réservé aux joueurs au mental d'acier.
+   - La première fléchette fixe la référence et marque ses points. Les suivantes
+     ajoutent leur valeur si elles atteignent la référence, ou la soustraient
+     si elles restent en dessous. Un hors-cible coûte 10 points.
 
 --------------------------------------------------------------------------------
 H. L'INNOVANT "FOLLOW ME" (Variantes : Standard)
@@ -172,8 +171,8 @@ H. L'INNOVANT "FOLLOW ME" (Variantes : Standard)
      les cibles à atteindre.
    - PASSAGE DE RELAIS : Au début, 3 numéros aléatoires sont générés. Le joueur 1 
      lance ses fléchettes. Les numéros qu'il réussit à toucher deviennent les 
-     cibles OBLIGATOIRES pour le joueur suivant. S'il en touche moins de 3, le 
-     système complète de façon aléatoire.
+     cibles pour le joueur suivant. Les doublons sont conservés et chaque zéro
+     ou hors-cible est remplacé par une cible aléatoire.
    - STRATÉGIE : Allez-vous viser un secteur facile pour assurer vos points, ou 
      chercher un triple excentré très difficile pour piéger et couler le joueur 
      qui passe juste après vous ?
@@ -334,11 +333,16 @@ L'application sera accessible sous forme d'icône d'application classique, sans
 aucune interface de navigateur autour, s'ouvrant en plein écran natif.
 
 
-3. OPTIMISATION DU ZOOM ET DES TAPES TACTILES :
-Le code intègre une balise méta `viewport` stricte empêchant les zooms
-accidentels lors des frappes rapides sur le pavé numérique (`user-scalable=no`).
-De plus, la propriété CSS `-webkit-tap-highlight-color: transparent` supprime
-le carré gris disgracieux au clic sur smartphone pour une sensation 100% native.
+3. ÉCRANS ET MISE EN CACHE
+L'interface utilise la largeur disponible et s'adapte en portrait et en paysage.
+Le zoom du navigateur reste disponible. La mise en cache hors ligne se fait
+après le premier chargement en HTTPS ou sur localhost. Les polices externes
+peuvent utiliser les polices de secours si elles ne sont pas encore en cache.
+
+Les annonces utilisent la langue sélectionnée et les voix du navigateur.
+Le bouton 🐇 « Fumier de lapin » joue la réplique en français dans chaque langue.
+Pour les modes départagés au score, une égalité se résout selon l'ordre de
+passage défini au lancement du match.
 
 # ================================================================================
 10. FEUILLE DE ROUTE & ÉVOLUTIONS FUTURES

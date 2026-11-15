@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>🎯 Les Pointures des fléchettes</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#e94560">
@@ -188,6 +188,67 @@ box-shadow:0 0 12px #ff3131 !important;
 
 </style>
 
+<style>
+    body { min-height: 100dvh; }
+    .container {
+        width: 100%;
+        max-width: none;
+        min-height: 100dvh;
+        padding: max(clamp(8px, 1.4vw, 24px), env(safe-area-inset-top))
+                 max(clamp(8px, 1.4vw, 24px), env(safe-area-inset-right))
+                 max(clamp(8px, 1.4vw, 24px), env(safe-area-inset-bottom))
+                 max(clamp(8px, 1.4vw, 24px), env(safe-area-inset-left));
+    }
+    .lang-bar { flex-wrap: wrap; }
+    .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .game-btn, .num-btn { min-width: 0; overflow-wrap: anywhere; }
+    .numpad { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .num-btn { min-height: clamp(40px, 5.5dvh, 84px); }
+    .player-name, .current-p-box h2, .winner-box h2 { min-width: 0; overflow-wrap: anywhere; }
+    .score-grid { display: grid; grid-template-columns: repeat(var(--player-count), minmax(0, 1fr)); gap: 6px; }
+    .cricket-wrap { overflow-x: auto; }
+    .cricket-table td:first-child { overflow-wrap: anywhere; }
+    .turn-scores .target-badge {
+        position: static;
+        transform: none;
+        display: table;
+        margin: 0 0 8px auto;
+    }
+    .phrase-btn { grid-column: 1 / -1; min-height: 36px; }
+    .num-btn, .m-btn { touch-action: manipulation; }
+    .winner-overlay { padding: 12px; overflow: auto; }
+    .winner-box {
+        width: min(100%, 560px);
+        max-height: 100%;
+        overflow: auto;
+        padding: clamp(14px, 4vw, 40px);
+    }
+    @media (min-width: 760px) {
+        .game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .header { padding: 16px; }
+        .game-btn { min-height: 52px; }
+        .card, .current-p-box { padding: clamp(12px, 1.6vw, 24px); }
+        .numpad { gap: 8px; }
+        .active-game { display: flex; flex-direction: column; }
+        .active-game > .manche-info { align-self: flex-start; }
+        .active-game > .numpad {
+            flex: 1;
+            grid-auto-rows: minmax(min-content, 1fr);
+        }
+    }
+    @media (max-width: 560px) {
+        .header-logo { position: static; transform: none; width: 48px; height: 48px; }
+        .header-content { padding: 0 4px; }
+        .lang-btn { padding-inline: 5px; }
+        .score-grid { grid-template-columns: repeat(min(var(--player-count), 4), minmax(0, 1fr)); }
+        .score-grid .brick { width: min(var(--brick-w), calc(10vw / 3)); }
+        .target-inline { padding: 4px 8px; font-size: 1rem; margin-left: 5px; }
+        .bust-text { font-size: clamp(2rem, 14vw, 5rem); text-align: center; }
+    }
+    @media (max-width: 380px) {
+        .score-grid { grid-template-columns: repeat(min(var(--player-count), 3), minmax(0, 1fr)); }
+    }
+</style>
 </head>
 <body>
 
@@ -201,13 +262,58 @@ box-shadow:0 0 12px #ff3131 !important;
 </div>
 
 <script>
+    const MATCH_STORAGE_KEY = 'darts_match_v2';
+
+    function readLocal(key, fallback) {
+        try {
+            const value = localStorage.getItem(key);
+            return value === null ? fallback : JSON.parse(value);
+        } catch {
+            return fallback;
+        }
+    }
+
+    function writeLocal(key, value) {
+        try {
+            if (value === undefined) localStorage.removeItem(key);
+            else localStorage.setItem(key, JSON.stringify(value));
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function uniqueNames(names) {
+        return [...new Set(names.filter(name => typeof name === 'string').map(name => name.trim()).filter(Boolean))];
+    }
+
+    const savedNames = readLocal('darts_db', []);
+    const savedPlayers = readLocal('darts_current', []);
+    let PLAYER_DB = uniqueNames(Array.isArray(savedNames) ? savedNames : []);
+    const CURRENT_PLAYERS = uniqueNames(Array.isArray(savedPlayers) ? savedPlayers.map(player => player?.name) : [])
+        .slice(0, 8).map(name => ({ name }));
     let HISTORY = [];
-    let PLAYER_DB = JSON.parse(localStorage.getItem('darts_db')) || [];
-    let CURRENT_PLAYERS = JSON.parse(localStorage.getItem('darts_current')) || [];
+
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, character => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[character]);
+    }
+
     const PLAYER_COLORS = ['#ff4757', '#2ed573', '#1e90ff', '#ffa502', '#e056fd', '#7bed9f', '#70a1ff', '#535c68'];
 
     // ── Système de langue ────────────────────────────────────────────────
-    let LANG = localStorage.getItem('darts_lang') || 'fr';
+    const VOICE_LOCALES = {
+        fr: 'fr-FR', en_gb: 'en-GB', en_us: 'en-US', ga: 'ga-IE',
+        nl: 'nl-NL', de: 'de-DE', es: 'es-ES'
+    };
+    let LANG = 'fr';
+    try {
+        const savedLanguage = localStorage.getItem('darts_lang');
+        if (Object.hasOwn(VOICE_LOCALES, savedLanguage)) LANG = savedLanguage;
+    } catch {
+        // La langue par défaut reste disponible si le stockage est bloqué.
+    }
 
     const TRANSLATIONS = {
         fr: {
@@ -499,11 +605,24 @@ box-shadow:0 0 12px #ff3131 !important;
         }
     };
 
+    const RESULT_TEXT = {
+        fr: { ranking: 'Classement', remaining: 'pts restants', bricks: 'briques', points: 'points', lives: 'vies', out: 'Éliminé', duplicate: 'Ce nom est déjà utilisé. Choisissez un nom distinct.', storage: 'La partie ne peut plus être sauvegardée sur cet appareil.' },
+        en_gb: { ranking: 'Standings', remaining: 'pts remaining', bricks: 'bricks', points: 'points', lives: 'lives', out: 'Eliminated', duplicate: 'This name is already in use. Choose a different name.', storage: 'The match can no longer be saved on this device.' },
+        ga: { ranking: 'Rangú', remaining: 'pointe fágtha', bricks: 'brící', points: 'pointí', lives: 'beatha', out: 'As an imirt', duplicate: 'Tá an t-ainm seo in úsáid cheana. Roghnaigh ainm eile.', storage: 'Ní féidir an cluiche a shábháil ar an ngléas seo a thuilleadh.' },
+        nl: { ranking: 'Ranglijst', remaining: 'pt over', bricks: 'stenen', points: 'punten', lives: 'levens', out: 'Uitgeschakeld', duplicate: 'Deze naam is al in gebruik. Kies een andere naam.', storage: 'De wedstrijd kan niet meer worden opgeslagen op dit apparaat.' },
+        de: { ranking: 'Rangliste', remaining: 'Restpunkte', bricks: 'Steine', points: 'Punkte', lives: 'Leben', out: 'Ausgeschieden', duplicate: 'Dieser Name wird bereits verwendet. Wähle einen anderen Namen.', storage: 'Das Spiel kann auf diesem Gerät nicht mehr gespeichert werden.' },
+        es: { ranking: 'Clasificación', remaining: 'pts restantes', bricks: 'ladrillos', points: 'puntos', lives: 'vidas', out: 'Eliminado', duplicate: 'Este nombre ya está en uso. Elige otro.', storage: 'La partida ya no se puede guardar en este dispositivo.' }
+    };
+    RESULT_TEXT.en_us = RESULT_TEXT.en_gb;
+
     function T() { return TRANSLATIONS[LANG]; }
 
     function setLang(l) {
+        if (!Object.hasOwn(VOICE_LOCALES, l)) return;
         LANG = l;
-        localStorage.setItem('darts_lang', l);
+        document.documentElement.lang = VOICE_LOCALES[LANG];
+        window.speechSynthesis?.cancel();
+        try { localStorage.setItem('darts_lang', l); } catch {}
         render();
     }
 
@@ -672,37 +791,37 @@ box-shadow:0 0 12px #ff3131 !important;
             rules: `<b>Objectif :</b> Marquer le plus de points possible en 10 tours. Le joueur avec le score le plus élevé à la fin remporte la manche.<br><br>
             <b>Démarrage :</b> Avant le premier tour, le programme tire au sort <b>3 chiffres cibles</b> affichés à l'écran pour tous les joueurs.<br><br>
             <b>Déroulement d'un tour :</b> Chaque joueur lance <b>3 fléchettes</b>. Pour chaque fléchette, si le chiffre touché figure parmi les 3 cibles affichées, les points sont comptabilisés — <b>Simple, Double et Triple comptent tous</b> (ex : Triple 20 sur une cible "20" rapporte 60 pts). Une fléchette qui ne touche pas l'une des 3 cibles ne rapporte rien. Les fléchettes hors cible (❌) ne rapportent rien non plus.<br><br>
-            <b>Transmission des cibles :</b> Après les 3 lancers d'un joueur, les nouvelles cibles pour le joueur suivant sont les <b>chiffres réellement touchés</b> par ce joueur. Si un joueur a touché moins de 3 chiffres distincts, les cibles manquantes sont <b>complétées aléatoirement</b>.<br><br>
+            <b>Transmission des cibles :</b> Après les 3 lancers d'un joueur, les nouvelles cibles pour le joueur suivant sont les <b>chiffres réellement touchés</b> par ce joueur. Les doublons sont conservés. Chaque zéro ou hors-cible est <b>remplacé aléatoirement</b>.<br><br>
             <b>Stratégie :</b> Bien viser rapporte des points mais impose des chiffres faciles au joueur suivant. Viser des triples difficiles complique la tâche du suivant — mais rapporte gros si réussi !<br><br>
             <b>Fin de partie :</b> Après 10 tours complets, le joueur ayant accumulé le plus de points est déclaré vainqueur.`,
             rules_en: `<b>Objective:</b> Score as many points as possible in 10 rounds. The player with the highest total at the end wins the leg.<br><br>
             <b>Start:</b> Before the first round, the app randomly draws <b>3 target numbers</b> displayed on screen for all players.<br><br>
             <b>How a round works:</b> Each player throws <b>3 darts</b>. For each dart, if the number hit is one of the 3 displayed targets, the points count — <b>Single, Double and Triple all score</b> (e.g. Triple 20 on a "20" target = 60 pts). A dart that doesn't hit one of the 3 targets scores nothing. Out-of-board darts (❌) also score nothing.<br><br>
-            <b>Target handover:</b> After a player's 3 throws, the next player's targets become the <b>numbers actually hit</b> by the current player. If fewer than 3 distinct numbers were hit, the missing targets are <b>filled randomly</b>.<br><br>
+            <b>Target handover:</b> After a player's 3 throws, the next player's targets become the <b>numbers actually hit</b> by the current player. Repeated numbers are kept. Each zero or miss is <b>replaced at random</b>.<br><br>
             <b>Strategy:</b> Accurate throwing scores points but gives easy numbers to the next player. Aiming for hard triples makes life harder for the next player — but pays big if you land them!<br><br>
             <b>End of game:</b> After 10 complete rounds, the player with the most points wins.`,
             rules_ga: `<b>Cuspóir:</b> Chomh mó pointí agus is féidir a scóráil i 10 mbabhta. Buann an t-imreoir leis an iomlán is airde ag an deireadh an cluiche.<br><br>
             <b>Tús:</b> Roimh an gcéad bhabhta, tarraingíonn an aip go randamach <b>3 uimhir sprice</b> a thaispeántar ar an scáileán do gach imreoir.<br><br>
             <b>Conas a oibríonn babhta:</b> Caithfidh gach imreoir <b>3 dharta</b>. Le haghaidh gach darta, má tá an uimhir a buaileadh ar cheann de na 3 sprioc taispeánta, áirítear na pointí — <b>Simplí, Dúbailte agus Tríbailte uilig scóráil</b> (m.sh. Triple 20 ar sprioc "20" = 60 pointe). Ní scórálfaidh dart nach mbuaileann ceann de na 3 sprioc aon rud. Ní scórálfaidh darts lasmuigh den chlár (❌) aon rud ach oiread.<br><br>
-            <b>Aistriú sprice:</b> Tar éis 3 chaitheamh imreora, éiríonn spriocanna an chéad imreora eile ina <b>huimhreacha a buaileadh go hiarbhír</b> ag an imreoir reatha. Má buaileadh níos lú ná 3 uimhir ar leith, <b>líontar na spriocanna atá in easnamh go randamach</b>.<br><br>
+            <b>Aistriú sprice:</b> Tar éis 3 chaitheamh imreora, éiríonn spriocanna an chéad imreora eile ina <b>huimhreacha a buaileadh go hiarbhír</b> ag an imreoir reatha. Coinnítear uimhreacha athdhéanta. Cuirtear sprioc randamach in áit gach nialais nó caithimh a chailleann an clár.<br><br>
             <b>Straitéis:</b> Scóráil bheacht pointí ach tugann sé uimhreacha éasca don chéad imreoir eile. Díriú ar thriples deacra déanann saol níos deacra don chéad imreoir eile — ach íocann sé go mór má éiríonn leat!<br><br>
             <b>Deireadh an chluiche:</b> Tar éis 10 mbabhta iomlán, buann an t-imreoir leis an gcuid is mó pointí.`,
             rules_nl: `<b>Doel:</b> Zo veel mogelijk punten scoren in 10 rondes. De speler met het hoogste totaal aan het einde wint de leg.<br><br>
             <b>Start:</b> Vóór de eerste ronde trekt de app willekeurig <b>3 doelgetallen</b> die voor alle spelers op het scherm worden weergegeven.<br><br>
             <b>Hoe een ronde werkt:</b> Elke speler gooit <b>3 darts</b>. Voor elke dart, als het geraakt getal een van de 3 weergegeven doelen is, tellen de punten — <b>Enkel, Dubbel en Triple scoren allemaal</b> (bijv. Triple 20 op een "20" doel = 60 pnt). Een dart die geen van de 3 doelen raakt, scoort niets. Buitenbord darts (❌) scoren ook niets.<br><br>
-            <b>Doeloverdracht:</b> Na de 3 worpen van een speler worden de doelen voor de volgende speler de <b>werkelijk geraakt getallen</b> door de huidige speler. Als minder dan 3 verschillende getallen werden geraakt, worden de ontbrekende doelen <b>willekeurig aangevuld</b>.<br><br>
+            <b>Doeloverdracht:</b> Na de 3 worpen van een speler worden de doelen voor de volgende speler de <b>werkelijk geraakt getallen</b> door de huidige speler. Dubbele getallen blijven staan. Elke nul of misser wordt <b>willekeurig vervangen</b>.<br><br>
             <b>Strategie:</b> Nauwkeurig gooien scoort punten maar geeft gemakkelijke getallen aan de volgende speler. Mikken op moeilijke triples maakt het leven moeilijker voor de volgende speler — maar betaalt groot als je ze raakt!<br><br>
             <b>Einde van het spel:</b> Na 10 volledige rondes wint de speler met de meeste punten.`,
             rules_de: `<b>Ziel:</b> So viele Punkte wie möglich in 10 Runden erzielen. Der Spieler mit dem höchsten Gesamtstand am Ende gewinnt den Satz.<br><br>
             <b>Start:</b> Vor der ersten Runde zieht die App zufällig <b>3 Zielzahlen</b>, die für alle Spieler auf dem Bildschirm angezeigt werden.<br><br>
             <b>Wie eine Runde funktioniert:</b> Jeder Spieler wirft <b>3 Darts</b>. Für jeden Dart gilt: Wenn die getroffene Zahl eines der 3 angezeigten Ziele ist, werden die Punkte gezählt — <b>Einfach, Doppel und Triple zählen alle</b> (z.B. Triple 20 auf einem "20"-Ziel = 60 Punkte). Ein Dart, der keines der 3 Ziele trifft, erzielt keine Punkte. Außerhalb des Feldes landende Darts (❌) erzielen ebenfalls keine Punkte.<br><br>
-            <b>Zielübergabe:</b> Nach den 3 Würfen eines Spielers werden die Ziele für den nächsten Spieler zu den <b>tatsächlich getroffenen Zahlen</b> des aktuellen Spielers. Wenn weniger als 3 unterschiedliche Zahlen getroffen wurden, werden die fehlenden Ziele <b>zufällig ergänzt</b>.<br><br>
+            <b>Zielübergabe:</b> Nach den 3 Würfen eines Spielers werden die Ziele für den nächsten Spieler zu den <b>tatsächlich getroffenen Zahlen</b> des aktuellen Spielers. Mehrfach getroffene Zahlen bleiben erhalten. Jede Null und jeder Fehlwurf werden <b>zufällig ersetzt</b>.<br><br>
             <b>Strategie:</b> Genaues Werfen erzielt Punkte, gibt aber dem nächsten Spieler leichte Zahlen. Auf schwierige Triples zu zielen, macht das Leben für den nächsten Spieler schwerer — zahlt sich aber gut aus, wenn du sie triffst!<br><br>
             <b>Spielende:</b> Nach 10 vollständigen Runden gewinnt der Spieler mit den meisten Punkten.`,
             rules_es: `<b>Objetivo:</b> Marcar el máximo de puntos posible en 10 rondas. El jugador con el total más alto al final gana el set.<br><br>
             <b>Inicio:</b> Antes de la primera ronda, la aplicación sortea al azar <b>3 números objetivo</b> que se muestran en pantalla para todos los jugadores.<br><br>
             <b>Desarrollo de una ronda:</b> Cada jugador lanza <b>3 dardos</b>. Por cada dardo, si el número tocado figura entre los 3 objetivos mostrados, los puntos se contabilizan — <b>Simple, Doble y Triple cuentan todos</b> (ej.: Triple 20 en objetivo "20" = 60 pts). Un dardo que no toque uno de los 3 objetivos no puntúa. Los dardos fuera de la diana (❌) tampoco puntúan.<br><br>
-            <b>Transmisión de objetivos:</b> Tras los 3 lanzamientos de un jugador, los nuevos objetivos para el siguiente jugador son los <b>números realmente tocados</b> por ese jugador. Si se han tocado menos de 3 números distintos, los objetivos que faltan se <b>completan aleatoriamente</b>.<br><br>
+            <b>Transmisión de objetivos:</b> Tras los 3 lanzamientos de un jugador, los nuevos objetivos para el siguiente jugador son los <b>números realmente tocados</b> por ese jugador. Se mantienen los números repetidos. Cada cero o fallo se <b>sustituye al azar</b>.<br><br>
             <b>Estrategia:</b> Apuntar bien da puntos pero impone números fáciles al siguiente jugador. Apuntar a triples difíciles complica la tarea del siguiente — ¡pero da muchos puntos si se consigue!<br><br>
             <b>Fin de partida:</b> Tras 10 rondas completas, el jugador que haya acumulado más puntos es declarado vencedor.`
         },
@@ -764,9 +883,9 @@ box-shadow:0 0 12px #ff3131 !important;
 
     let S = {
         screen: 'setup', game: 'x01', variant: '301', matchType: 1, 
-        players: CURRENT_PLAYERS, wins: {}, winnersHistory: [], cp: 0, scores: {}, throws: [], multiplier: 1, 
+        players: CURRENT_PLAYERS, wins: Object.create(null), winnersHistory: [], cp: 0, scores: Object.create(null), throws: [], multiplier: 1, 
         winner: null, round: 1, currentManche: 1, setupPhase: false, setupIndex: 0, targetValue: 0,
-        followTarget: null, followSetter: -1, followPhase: 'set', bust: false, chateauMaxTours: 10, shanghaiMaxTours: 7, batardMaxTours: 10
+        followTarget: null, followSetter: -1, followPhase: 'set', bust: false, pendingShanghai: null, chateauMaxTours: 10, shanghaiMaxTours: 7, batardMaxTours: 10
     };
 
     function showRules(gameKey) {
@@ -786,9 +905,45 @@ box-shadow:0 0 12px #ff3131 !important;
     function closeModal() { document.getElementById('rulesModal').style.display = "none"; }
     window.onclick = (e) => { if(e.target == document.getElementById('rulesModal')) closeModal(); }
 
-    function pushHistory() { HISTORY.push(JSON.stringify(S)); }
-    function undo() { if (HISTORY.length > 0) { S = JSON.parse(HISTORY.pop()); render(); } }
-    function endGame() { if(confirm(T().endGameConfirm)) location.reload(); }
+    const savedMatch = readLocal(MATCH_STORAGE_KEY, null);
+    if (savedMatch?.state?.screen === 'game' && Object.hasOwn(GAMES, savedMatch.state.game)
+        && Array.isArray(savedMatch.state.players) && savedMatch.state.players.length
+        && Array.isArray(savedMatch.history)) {
+        S = savedMatch.state;
+        HISTORY = savedMatch.history;
+    }
+
+    let persistenceFailed = false;
+
+    function saveMatch() {
+        if (S.screen === 'game') {
+            persistenceFailed = !writeLocal(MATCH_STORAGE_KEY, { state: S, history: HISTORY });
+        }
+    }
+
+    function savePlayers() {
+        writeLocal('darts_current', S.players);
+    }
+
+    function pushHistory() {
+        HISTORY.push(JSON.stringify(S));
+    }
+
+    function undo() {
+        if (HISTORY.length === 0) return;
+        S = JSON.parse(HISTORY.pop());
+        render();
+    }
+
+    function returnHome() {
+        writeLocal(MATCH_STORAGE_KEY, undefined);
+        window.speechSynthesis?.cancel();
+        location.reload();
+    }
+
+    function endGame() {
+        if (confirm(T().endGameConfirm)) returnHome();
+    }
 
     // ── Checkout table X01 (Double Out, max 3 fléchettes) ──────────────────
     const CHECKOUT_TABLE = {
@@ -956,55 +1111,94 @@ box-shadow:0 0 12px #ff3131 !important;
         170:['T20 T20 BULL']
     };
 
-    function getCheckouts(score) {
-        if (score < 2 || score > 170 || score === 159 || score === 162 || score === 163 || score === 165 || score === 166 || score === 168 || score === 169) return null;
-        return CHECKOUT_TABLE[score] || null;
+    function checkoutDarts(combo, score) {
+        const darts = combo.split(' ');
+        const bullCount = darts.filter(dart => dart === 'BULL').length;
+        const sectorPoints = darts.reduce((points, dart) => {
+            if (dart === 'BULL') return points;
+            const multiplier = { S: 1, D: 2, T: 3 }[dart[0]];
+            return points + multiplier * Number(dart.slice(1));
+        }, 0);
+        let doubleBulls = (score - sectorPoints - 25 * bullCount) / 25;
+        if (!Number.isInteger(doubleBulls) || doubleBulls < 0 || doubleBulls > bullCount) return null;
+
+        const finish = darts.length - 1;
+        if (darts[finish] === 'BULL') {
+            if (doubleBulls === 0) return null;
+            darts[finish] = 'D25';
+            doubleBulls--;
+        } else if (!darts[finish].startsWith('D')) {
+            return null;
+        }
+        return darts.map(dart => {
+            if (dart !== 'BULL') return dart;
+            if (doubleBulls > 0) {
+                doubleBulls--;
+                return 'D25';
+            }
+            return 'S25';
+        });
     }
 
     function renderCheckout(score, dartsLeft) {
-    const combos = getCheckouts(score);
-    if (!combos) return '';
+        const entries = CHECKOUT_TABLE[score] || [];
+        const combinations = entries.map(combo => checkoutDarts(combo, score))
+            .filter(darts => darts && darts.length <= dartsLeft).slice(0, 3);
+        if (!combinations.length) return '';
 
-    function dartCount(combo) {
-        return combo.split(' ').filter(p => p !== '=').length;
+        function chip(dart) {
+            const isBull = dart === 'S25' || dart === 'D25';
+            const style = isBull ? 'bull' : { T: 'tpl', D: 'dbl' }[dart[0]] || '';
+            const label = isBull ? (dart === 'D25' ? 'D-BULL (50)' : 'S-BULL (25)') : dart;
+            return `<span class="dart-chip ${style}">${label}</span>`;
+        }
+
+        return `<div class="checkout-box">
+            <div class="checkout-title">${T().checkoutTitle} — ${T().dartLeft(dartsLeft)}</div>
+            ${combinations.map(darts => `<div class="checkout-combo">${darts.map(chip).join(' ')}</div>`).join('')}
+        </div>`;
     }
 
-    function chipify(str) {
-        return str.split(' ').map(part => {
-            if (part === '=') return '';
-            const cls = part.startsWith('T') ? 'tpl' : (part.startsWith('D') ? 'dbl' : (part.includes('BULL') ? 'bull' : ''));
-            return `<span class="dart-chip ${cls}">${part}</span>`;
-        }).filter(Boolean).join('');
+    function addPlayer(rawName) {
+        const name = rawName?.trim();
+        if (!name || S.players.length >= 8) return;
+        if (S.players.some(player => player.name === name)) {
+            alert(RESULT_TEXT[LANG].duplicate);
+            return;
+        }
+        if (!PLAYER_DB.includes(name)) {
+            PLAYER_DB.push(name);
+            writeLocal('darts_db', PLAYER_DB);
+        }
+        S.players.push({ name });
+        savePlayers();
+        render();
     }
 
-    // Filtrer EXACTEMENT sur le nombre de fléchettes restantes, max 3 combos
-    console.log('[CHECKOUT] score='+score+' dartsLeft='+dartsLeft+' throws='+S.throws.length+' combos='+JSON.stringify(combos.slice(0,3)));
-    const darts = Math.max(1, dartsLeft);
-    const filtered = combos.filter(c => dartCount(c) <= darts).slice(0, 3);
-    if (filtered.length === 0) return '';
-
-    const label = darts === 1 ? T().dartLeft(1) : T().dartLeft(darts);
-
-    return `<div class="checkout-box">
-        <div class="checkout-title">${T().checkoutTitle} — ${label}</div>
-        ${filtered.map(c => `<div class="checkout-combo">${chipify(c)}</div>`).join('')}
-    </div>`;
-}function addPlayer(name) {
-        if (!name) return;
-        if (!PLAYER_DB.includes(name)) { PLAYER_DB.push(name); localStorage.setItem('darts_db', JSON.stringify(PLAYER_DB)); }
-        if (S.players.length < 8) { S.players.push({ name }); localStorage.setItem('darts_current', JSON.stringify(S.players)); render(); }
+    function removePlayer(index) {
+        S.players.splice(index, 1);
+        savePlayers();
+        render();
     }
 
     function movePlayer(idx, dir) {
         let nIdx = idx + dir;
         if (nIdx >= 0 && nIdx < S.players.length) {
             [S.players[idx], S.players[nIdx]] = [S.players[nIdx], S.players[idx]];
+            savePlayers();
             render();
         }
     }
 
     function initGame(isNewMatch = true) {
         if (S.players.length < 1) return alert(T().noPlayers);
+        if (isNewMatch) {
+            HISTORY = [];
+            S.wins = Object.create(null);
+        }
+        S.scores = Object.create(null);
+        S.multiplier = 1;
+        S.pendingShanghai = null;
         if (isNewMatch) { S.players.forEach(p => S.wins[p.name] = 0); S.winnersHistory = []; S.currentManche = 1; }
         S.cp = 0; S.throws = []; S.round = 1; S.winner = null; S.targetValue = 0; S.bust = false;
         S.followTargets = generateRandomContract().map(v => ({val:v, m:1})); S.followPhase = 'set'; S.followSetter = 0; S.mancheCount = 0;
@@ -1029,7 +1223,7 @@ box-shadow:0 0 12px #ff3131 !important;
     }
 
     function handleInput(val, isMiss = false) {
-        if (S.winner || S.bust) return;
+        if (S.winner || S.bust || S.pendingShanghai) return;
         // Interdit : Triple Bull (val=25 avec multiplicateur 3)
         if (val === 25 && S.multiplier === 3) {
             alert(T().tripleBullAlert);
@@ -1054,15 +1248,17 @@ box-shadow:0 0 12px #ff3131 !important;
 
         if (S.game === 'x01' && !isMiss) {
             let left = S.scores[p].score - total;
-            if (left === 0 && (m === 2 || val === 25)) { S.scores[p].score = 0; finalizeManche(p); return; }
+            if (left === 0 && m === 2) { S.scores[p].score = 0; finalizeManche(p); return; }
             else if (left >= 2) S.scores[p].score = left;
             else {
-                // BUST : score < 0 ou = 1 → score inchangé, tour terminé après animation
+                const scoredInTurn = S.throws.reduce((sum, dart) =>
+                    sum + (dart.isMiss ? 0 : dart.v * dart.m), 0);
+                S.scores[p].score += scoredInTurn;
                 S.bust = true;
                 S.throws.push({v: val, m: m, isMiss: false});
                 S.multiplier = 1;
                 render();
-                setTimeout(() => { S.bust = false; nextTurn(); }, 1400);
+                scheduleBustEnd();
                 return;
             }
         } 
@@ -1077,7 +1273,7 @@ box-shadow:0 0 12px #ff3131 !important;
                 }
             }
         }
-        else if (S.game === 'capital') {
+        else if (S.game === 'capital' && !isMiss && val > 0) {
             const targets = [15, 16, 100, 17, 18, 200, 19, 20, 25]; // 100=Double, 200=Triple
             const target = targets[S.round - 1];
             let hit = false;
@@ -1086,9 +1282,9 @@ box-shadow:0 0 12px #ff3131 !important;
             else hit = (val === target);
 
             if (hit) {
-    S.scores[p].tempRoundPoints = (S.scores[p].tempRoundPoints || 0) + total;
-    S.scores[p].points += total;
-}
+                S.scores[p].capitalHit = true;
+                S.scores[p].points += total;
+            }
         }
         else if (S.game === 'chateau' && !isMiss) {
             if (val === S.scores[p].target) S.scores[p].bricks = Math.min(15, S.scores[p].bricks + m);
@@ -1143,15 +1339,6 @@ box-shadow:0 0 12px #ff3131 !important;
 
                 S.followTargets = nextTargets.map(v => ({val:v, m:1}));
 
-                if (S.cp === S.players.length - 1) {
-                    S.round++;
-                }
-
-                if (S.round > 10) {
-                    finalizeManche(S.players.reduce((a,b) => S.scores[a.name].points > S.scores[b.name].points ? a : b).name);
-                    return;
-                }
-
                 nextTurn();
                 return;
             }
@@ -1180,35 +1367,36 @@ box-shadow:0 0 12px #ff3131 !important;
         if (S.game === 'shanghai') {
             const hits = S.throws.filter(t => !t.isMiss && t.v === S.round);
             if (hits.some(t => t.m === 1) && hits.some(t => t.m === 2) && hits.some(t => t.m === 3)) {
-                // 🎯 SHANGHAI !
-                animShanghai(() => { finalizeManche(p); });
+                S.pendingShanghai = p;
+                render();
+                const turn = S;
+                animShanghai(() => {
+                    if (S === turn && S.pendingShanghai === p) finalizeManche(p);
+                }, () => S === turn && S.pendingShanghai === p);
                 return;
             }
         }
 
-        if (S.game !== 'follow' && S.throws.length === (S.game==='follow'?1:3)) {
-            if (S.game === 'capital') {
-                if (!(S.scores[p].tempRoundPoints > 0)) S.scores[p].points = Math.floor(S.scores[p].points / 2);
-                else S.scores[p].points += 0;
-                delete S.scores[p].tempRoundPoints;
-            }
+        if (S.throws.length === 3) nextTurn();
+        else { checkWinner(); render(); }
+    }
+
+    function scheduleBustEnd() {
+        const turn = S;
+        setTimeout(() => {
+            if (S !== turn || !S.bust) return;
+            S.bust = false;
             nextTurn();
-        } else { checkWinner(); render(); }
-    }
-
-    function followPass() {
-        // Le setter choisit de ne pas lancer — son tour est simplement sauté
-        pushHistory();
-        nextTurn();
-    }
-
-    function followStay() {
-        // En phase define, le joueur choisit de garder la dernière cible posée sans lancer plus
-        pushHistory();
-        nextTurn();
+        }, 1400);
     }
 
     function nextTurn() {
+        if (S.game === 'capital') {
+            const score = S.scores[S.players[S.cp].name];
+            if (!score.capitalHit) score.points = Math.floor(score.points / 2);
+            delete score.capitalHit;
+        }
+        S.multiplier = 1;
         S.throws = [];
         do { S.cp = (S.cp + 1) % S.players.length; if (S.cp === 0) S.round++; } 
         while (S.scores[S.players[S.cp].name].out && S.players.filter(pl => !S.scores[pl.name].out).length > 1);
@@ -1216,41 +1404,60 @@ box-shadow:0 0 12px #ff3131 !important;
         checkWinner(); render();
     }
 
-    function checkWinner() {
-        if (S.winner) return;
-        const active = S.players.filter(p => !S.scores[p.name].out);
-        if (S.game === 'cricket') {
-            S.players.forEach(pObj => {
-                const p = pObj.name;
-                const closed = [20,19,18,17,16,15,25].every(v => S.scores[p][v] >= 3);
-                const pts = S.scores[p].points;
-                const others = S.players.filter(o => o.name!==p).map(o => S.scores[o.name].points);
-                if (closed && ((S.variant==='Standard' && pts >= Math.max(...others)) || (S.variant==='Inversé' && pts <= Math.min(...others)))) finalizeManche(p);
-            });
-        }
-        else if (S.game === 'capital' && S.round > 9) finalizeManche(S.players.reduce((a,b) => S.scores[a.name].points > S.scores[b.name].points ? a : b).name);
-        else if (S.game === 'chateau') {
-            // Victoire immédiate si un joueur atteint 15 briques
-            const at15 = S.players.find(p => S.scores[p.name].bricks >= 15);
-            if (at15) { finalizeManche(at15.name); return; }
-            // Sinon fin des tours : le plus de briques gagne
-            if (S.round > S.chateauMaxTours) {
-                const chWinner = S.players.reduce((a,b) => S.scores[a.name].bricks >= S.scores[b.name].bricks ? a : b);
-                finalizeManche(chWinner.name);
-            }
-        }
-        else if (S.game === 'killer' && active.length === 1) finalizeManche(active[0].name);
-        else if (S.game === 'follow' && S.round > 10) finalizeManche(S.players.reduce((a,b) => S.scores[a.name].points > S.scores[b.name].points ? a : b).name);
-        else if (S.game === 'batard' && S.round > S.batardMaxTours) finalizeManche(S.players.reduce((a,b) => S.scores[a.name].points > S.scores[b.name].points ? a : b).name);
-        else if (S.game === 'shanghai' && S.round > S.shanghaiMaxTours) finalizeManche(S.players.reduce((a,b) => S.scores[a.name].points > S.scores[b.name].points ? a : b).name);
+    function rankingValue(player) {
+        const score = S.scores[player.name];
+        if (S.game === 'x01') return -score.score;
+        if (S.game === 'chateau') return score.bricks;
+        if (S.game === 'killer') return score.out ? -1 : score.lives;
+        if (S.game === 'cricket' && S.variant === 'Inversé') return -score.points;
+        return score.points;
     }
 
-    function finalizeManche(pName) {
+    function rankedPlayers() {
+        // À score égal, le tri stable garde l'ordre configuré avant le match.
+        return [...S.players].sort((a, b) => rankingValue(b) - rankingValue(a));
+    }
+
+    function checkWinner() {
+        if (S.winner || S.pendingShanghai) return;
+        if (S.game === 'cricket') {
+            const best = Math.max(...S.players.map(rankingValue));
+            const winner = S.players.find(player =>
+                rankingValue(player) === best &&
+                [20, 19, 18, 17, 16, 15, 25].every(value => S.scores[player.name][value] >= 3));
+            if (winner) finalizeManche(winner.name);
+        } else if (S.game === 'killer') {
+            const active = S.players.filter(player => !S.scores[player.name].out);
+            if (active.length === 1) finalizeManche(active[0].name);
+        } else {
+            const limits = {
+                capital: 9, follow: 10, chateau: S.chateauMaxTours,
+                batard: S.batardMaxTours, shanghai: S.shanghaiMaxTours
+            };
+            const winner = rankedPlayers()[0];
+            if (S.round > limits[S.game] || (S.game === 'chateau' && S.scores[winner.name].bricks >= 15)) {
+                finalizeManche(winner.name);
+            }
+        }
+    }
+
+    function finalizeManche(pName, announce = true) {
+        S.pendingShanghai = null;
         S.wins[pName]++;
         S.winnersHistory.push({ manche: S.currentManche, winner: pName });
-        if (S.wins[pName] >= S.matchType) S.winner = pName;
-        else { alert(T().mancheWon(pName)); S.currentManche++; initGame(false); }
-        render();
+        const matchWon = S.wins[pName] >= S.matchType;
+        if (announce) {
+            soundMancheWin();
+            speak(T().mancheWon(pName), 1.0, 0.85, VOICE_LOCALES[LANG], true);
+        }
+        if (matchWon) {
+            S.winner = pName;
+            render();
+        } else {
+            S.currentManche++;
+            initGame(false);
+            if (announce) alert(T().mancheWon(pName));
+        }
     }
 
     function renderPyramid(pName, pIdx) {
@@ -1290,8 +1497,8 @@ box-shadow:0 0 12px #ff3131 !important;
                 <label>${T().matchFormat}</label>
                 <div class="mult-row">${[1,2,3].map(n => `<button class="m-btn ${S.matchType===n?'active':''}" onclick="S.matchType=${n}; render()">${T().manche(n)}</button>`).join('')}</div>
 
-                <div style="margin:5px 0">${S.players.map((p, i) => `<div class="player-tag p-color-${i}"><span class="player-name">${p.name}</span><div class="reorder-btns"><button class="reorder-btn" onclick="movePlayer(${i},-1)">▲</button><button class="reorder-btn" onclick="movePlayer(${i},1)">▼</button></div><span onclick="S.players.splice(${i},1); render()" style="color:red; font-weight:bold; cursor:pointer">✕</span></div>`).join('')}</div>
-                ${dbOpt.length > 0 ? `<select class="selector" onchange="addPlayer(this.value); this.value=''"><option value="">${T().resume}</option>${dbOpt.map(n=>`<option>${n}</option>`)}</select>` : ''}
+                <div style="margin:5px 0">${S.players.map((p, i) => `<div class="player-tag p-color-${i}"><span class="player-name">${escapeHtml(p.name)}</span><div class="reorder-btns"><button class="reorder-btn" onclick="movePlayer(${i},-1)">▲</button><button class="reorder-btn" onclick="movePlayer(${i},1)">▼</button></div><span onclick="removePlayer(${i})" style="color:red; font-weight:bold; cursor:pointer">✕</span></div>`).join('')}</div>
+                ${dbOpt.length > 0 ? `<select class="selector" onchange="addPlayer(this.value); this.value=''"><option value="">${T().resume}</option>${dbOpt.map(n=>`<option>${escapeHtml(n)}</option>`)}</select>` : ''}
                 <button class="btn btn-add" onclick="addPlayer(prompt('${T().addPlayerPrompt}'))">${T().addPlayer}</button>
                 <button class="btn btn-primary" style="margin-top:20px" onclick="initGame()">${T().launch}</button>
             </div>
@@ -1304,14 +1511,23 @@ box-shadow:0 0 12px #ff3131 !important;
 
 <div class="winner-box">
 <h1>🏆</h1>
-<h2 style="font-size:3rem;color:#fff">${S.winner}</h2>
+<h2 style="font-size:3rem;color:#fff">${escapeHtml(S.winner)}</h2>
 <p style="font-size:1.5rem;color:gold">${T().winner}</p>
-<button class="btn btn-primary" onclick="location.reload()">${T().backHome}</button>
+<button class="btn btn-primary" onclick="returnHome()">${T().backHome}</button>
+${renderRanking()}
 </div>
 </div>`;
         if (S.setupPhase) {
             const p = S.players[S.setupIndex].name;
-            return `<div class="card" style="text-align:center"><h2 class="p-color-${S.setupIndex}">${p}</h2><p>${T().chooseTarget}</p><div class="numpad">${[20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1].map(n => `<button class="num-btn" onclick="handleInput(${n})">${n}</button>`).join('')}</div></div>`;
+            return `<div class="card" style="text-align:center">
+                <h2 class="p-color-${S.setupIndex}">${escapeHtml(p)}</h2>
+                <p>${T().chooseTarget}</p>
+                <div class="numpad">
+                    ${[20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1].map(n => `<button class="num-btn" onclick="handleInput(${n})">${n}</button>`).join('')}
+                    <button class="num-btn special-btn" style="grid-column:span 3;background:#555" onclick="undo()" ${HISTORY.length ? '' : 'disabled'}>${T().undo}</button>
+                    <button class="num-btn special-btn" style="grid-column:span 2;background:#e94560" onclick="endGame()">${T().endGame}</button>
+                </div>
+            </div>`;
         }
 
         const p = S.players[S.cp], sc = S.scores[p.name];
@@ -1332,7 +1548,7 @@ box-shadow:0 0 12px #ff3131 !important;
             <div class="current-p-box p-color-${S.cp}">
                 <div class="turn-badge">🎮 ${GAMES[S.game].name}</div><div class="turn-badge">${T().yourTurn}</div>
                 <h2 style="color:var(--p-col); font-size:1.6rem; text-shadow:0 0 12px var(--p-col)">
-${p.name} ${sc.isKiller?'<span style="font-size:3em;display:inline-block">💀</span>':''}
+${escapeHtml(p.name)} ${sc.isKiller?'<span style="font-size:3em;display:inline-block">💀</span>':''}
 ${target ? `<span class="target-inline">${target}</span>` : ''}
 </h2>
                 <div style="font-size:3rem; color:var(--c-accent); font-weight:800">${S.game==='chateau'?(sc.target ? T().choice.replace('...','')+' '+sc.target : T().choice):(S.game==='follow'?sc.points:(S.game==='killer'?'❤️ '+sc.lives:(S.game==='x01'?sc.score:sc.points)))}</div>
@@ -1343,9 +1559,9 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
     : '<svg width="28" height="28" viewBox="0 0 28 28" style="filter:drop-shadow(0 0 4px var(--p-col))"><g transform="rotate(-45,14,14)"><rect x="12.5" y="4" width="3" height="13" rx="1" fill="var(--p-col)"/><polygon points="14,1 11,6 17,6" fill="white"/><rect x="12.5" y="17" width="3" height="5" rx="0.5" fill="#aaa"/><polygon points="11,22 14,26 17,22" fill="#888"/><rect x="10" y="19" width="2" height="3" rx="0.5" fill="var(--p-col)" transform="rotate(45,11,20.5)"/><rect x="16" y="19" width="2" height="3" rx="0.5" fill="var(--p-col)" transform="rotate(-45,17,20.5)"/></g></svg>'
   ).join('')}</div>
             </div>
-            <div class="card">
+            <div class="card turn-scores">
                 ${target ? `<div class="target-badge"><span class="target-val" style="font-size:0.8rem">${target}</span></div>` : ''}
-                ${S.game==='cricket' ? renderCricketTable() : renderSimpleTable()}
+                ${S.game==='cricket' ? `<div class="cricket-wrap">${renderCricketTable()}</div>` : renderSimpleTable()}
             </div>
             <div class="mult-row">
                 <button class="m-btn ${S.multiplier===2?'active-double':''}" onclick="S.multiplier=(S.multiplier===2?1:2); if(S.multiplier===2){S.multiplier=2;} render()">${T().double}</button>
@@ -1360,7 +1576,9 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
                 <button class="num-btn special-btn" style="grid-column:span 3; background:#1a237e; color:#fff; font-size:0.72rem; border:2px solid #e53935;" onclick="rienBayern()">${T().rien}</button>
                 <button class="num-btn special-btn" style="grid-column:span 2; background:#555" onclick="undo()">${T().undo}</button>
                 <button class="num-btn special-btn" style="background:#e94560; font-size:0.7rem" onclick="endGame()">${T().endGame}</button>
+                <button class="num-btn special-btn phrase-btn" type="button" onclick="sayRabbitPhrase()" lang="fr">🐇 Fumier de lapin</button>
             </div>
+            ${persistenceFailed ? `<p role="status">${RESULT_TEXT[LANG].storage}</p>` : ''}
             ${S.bust ? `<div class="bust-overlay"><div class="bust-text">${T().bust}</div></div>` : ''}
         `;
     }
@@ -1369,7 +1587,7 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
         const M = ["", "/", "X", "ⓧ"];
         return `<table class="cricket-table"><tr><th></th>${[20,19,18,17,16,15,25].map(v=>`<th>${v==25?'B':v}</th>`).join('')}<th>Pts</th></tr>
         ${S.players.map((pObj, i) => `<tr class="${S.cp===i?'active-row':''}">
-        <td style="color:var(--p-col); border-left:3px solid var(--p-col)" class="p-color-${i}">${pObj.name}</td>
+        <td style="color:var(--p-col); border-left:3px solid var(--p-col)" class="p-color-${i}">${escapeHtml(pObj.name)}</td>
         ${[20,19,18,17,16,15,25].map(v => `<td class="mark mark-${S.scores[pObj.name][v]}">${M[S.scores[pObj.name][v]]}</td>`).join('')}
         <td>${S.scores[pObj.name].points}</td></tr>`).join('')}</table>`;
     }
@@ -1381,19 +1599,20 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
             const bw = n <= 2 ? 28 : n <= 3 ? 22 : n <= 4 ? 17 : n <= 5 ? 14 : n <= 6 ? 11 : 9;
             const bh = Math.round(bw * 0.65);
             const gap = n <= 4 ? 3 : 2;
-            brickStyle = `style="--brick-w:${bw}px; --brick-h:${bh}px; --brick-gap:${gap}px"`;
+            brickStyle = `--brick-w:${bw}px; --brick-h:${bh}px; --brick-gap:${gap}px; `;
         }
-        return `<div style="display:grid; grid-template-columns: repeat(${n}, 1fr); gap:6px">
+        return `<div class="score-grid" style="--player-count:${n}">
         ${S.players.map((pObj, i) => {
             const sco = S.scores[pObj.name];
-            return `<div class="p-color-${i} ${S.cp===i?'active-player-card':''}" ${brickStyle} style="text-align:center; padding:${S.game==='chateau'?'6px':'10px'}; border-radius:15px; border:${S.cp===i?'2px solid var(--p-col)':'1px solid #444'}; opacity:${sco.out?0.3:1}">
-            <div style="font-size:0.75rem; color:var(--p-col); font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">${pObj.name}${sco.isKiller ? ' <span style="font-size:3em">💀</span>' : ''}</div>
+            return `<div class="p-color-${i} ${S.cp===i?'active-player-card':''}" style="${brickStyle}text-align:center; padding:${S.game==='chateau'?'6px':'10px'}; border-radius:15px; border:${S.cp===i?'2px solid var(--p-col)':'1px solid #444'}; opacity:${sco.out?0.3:1}">
+            <div style="font-size:0.75rem; color:var(--p-col); font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">${escapeHtml(pObj.name)}${sco.isKiller ? ' <span style="font-size:3em">💀</span>' : ''}</div>
             ${S.game === 'chateau' ? renderPyramid(pObj.name, i) : `<div style="font-weight:bold; font-size:1.2rem">${S.game==='x01'?sco.score:(S.game==='killer'?(sco.target ? '🎯 '+sco.target : '?'):(S.game==='follow'?sco.points:sco.points))}</div>`}
             ${S.game==='killer'?`<div>❤️ ${sco.lives}</div>`:''}</div>`
         }).join('')}</div>`;
     }
 
     function rienBayern() {
+        if (S.winner || S.bust || S.pendingShanghai) return;
         pushHistory();
         nextTurn();
     }
@@ -1420,71 +1639,66 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
         return html;
     }
 
-    function render() { document.getElementById('app').innerHTML = (S.screen === 'setup') ? renderSetup() : renderGame(); }
+    function renderRanking() {
+        const labels = RESULT_TEXT[LANG];
+        const ranking = rankedPlayers().filter(player => player.name !== S.winner);
+        if (!ranking.length) return '';
 
-// ── Parole utilitaire ────────────────────────────────────────────────
-function speak(text, pitch, rate) {
-    try {
-        speechSynthesis.cancel();
-        const utt = new SpeechSynthesisUtterance(text);
-        const langMap = { fr:'fr-FR', en_gb:'en-GB', en_us:'en-US', ga:'ga-IE', nl:'nl-NL', de:'de-DE', es:'es-ES' };
-        utt.lang = langMap[LANG] || 'fr-FR';
-        utt.pitch = pitch !== undefined ? pitch : 1.1;
-        utt.rate  = rate  !== undefined ? rate  : 0.9;
-        utt.volume = 1;
-        const voices = speechSynthesis.getVoices();
-        const targetLang = utt.lang;
-        const match = voices.find(v => v.lang === targetLang) || voices.find(v => v.lang.startsWith(targetLang.split('-')[0]));
-        if (match) utt.voice = match;
-        setTimeout(() => speechSynthesis.speak(utt), 80);
-    } catch(e) {}
-}
+        function formatScore(player) {
+            const score = S.scores[player.name];
+            if (S.game === 'x01') return `${score.score} ${labels.remaining}`;
+            if (S.game === 'chateau') return `${score.bricks} ${labels.bricks}`;
+            if (S.game === 'killer') return score.out ? labels.out : `${score.lives} ${labels.lives}`;
+            return `${score.points} ${labels.points}`;
+        }
 
-// Précharger les voix dès que possible (nécessaire sur iOS/Android)
-if (window.speechSynthesis) {
-    speechSynthesis.getVoices();
-    speechSynthesis.addEventListener('voiceschanged', () => speechSynthesis.getVoices());
-}
-    render();
+        return `<div style="margin:25px auto 0; padding:15px; background:rgba(0,0,0,.4); border-radius:15px; border:1px solid rgba(255,255,255,.1); text-align:left; max-width:320px">
+            <h3 style="color:var(--c-accent); margin-bottom:12px; text-align:center">📊 ${labels.ranking}</h3>
+            <ol start="2" style="padding-left:1.8em">
+                ${ranking.map(player => `<li style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,.1)">
+                    <b style="overflow-wrap:anywhere">${escapeHtml(player.name)}</b>
+                    <span style="color:var(--c-accent); margin-left:12px">${formatScore(player)}</span>
+                </li>`).join('')}
+            </ol>
+        </div>`;
+    }
+
+    function render() {
+        saveMatch();
+        const app = document.getElementById('app');
+        const playing = S.screen === 'game' && !S.setupPhase && !S.winner;
+        app.classList.toggle('active-game', playing);
+        app.innerHTML = S.screen === 'setup' ? renderSetup() : renderGame();
+    }
+
+    function speak(text, pitch = 1.1, rate = 0.9, locale = VOICE_LOCALES[LANG], queue = false) {
+        const synthesis = window.speechSynthesis;
+        if (!synthesis || !window.SpeechSynthesisUtterance) return;
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = locale;
+        utterance.pitch = pitch;
+        utterance.rate = rate;
+        utterance.volume = 1;
+        const voices = synthesis.getVoices();
+        const language = locale.split('-')[0].toLowerCase();
+        const exactVoice = voices.find(voice => voice.lang.replace('_', '-').toLowerCase() === locale.toLowerCase());
+        const languageVoice = voices.find(voice => voice.lang.split(/[-_]/)[0].toLowerCase() === language);
+        if (exactVoice || languageVoice) utterance.voice = exactVoice || languageVoice;
+        if (!queue) synthesis.cancel();
+        synthesis.speak(utterance);
+    }
+
+    function sayRabbitPhrase() {
+        speak('Fumier de lapin !', 0.85, 1.03, 'fr-FR');
+    }
+
+    window.speechSynthesis?.getVoices();
 
 // Fonction pour générer un contrat aléatoire de 3 chiffres
 function generateRandomContract() {
     const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25];
     // Doublons autorisés : chaque fléchette tire indépendamment
     return [0,1,2].map(() => numbers[Math.floor(Math.random() * numbers.length)]);
-}
-
-// Fonction pour récupérer les chiffres touchés
-function getHitNumbers() {
-    const hitNumbers = [];
-    if (S.throws) {
-        S.throws.forEach(dart => {
-            const num = dart.value;
-            if (!hitNumbers.includes(num)) {
-                hitNumbers.push(num);
-            }
-        });
-    }
-    return hitNumbers.slice(0, 3);
-}
-
-// Fonction pour déterminer le vainqueur après 10 manches
-function finalizeGame() {
-    let maxPoints = -1;
-    let winner = null;
-    
-    if (S.players) {
-        S.players.forEach(player => {
-            if (S.scores && S.scores[player.name] && S.scores[player.name].points > maxPoints) {
-                maxPoints = S.scores[player.name].points;
-                winner = player.name;
-            }
-        });
-    }
-    
-    if (winner) {
-        alert(`Le vainqueur est ${winner} avec ${maxPoints} points !`);
-    }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1535,7 +1749,7 @@ function playNoise(duration, volume) {
 }
 
 // 🎯 SHANGHAI — animation explosive + voix synthétique
-function animShanghai(callback) {
+function animShanghai(callback, isCurrent) {
     // Son : voix synthétique "Shanghai !"
     try {
         const ctx = getACtx();
@@ -1554,7 +1768,9 @@ function animShanghai(callback) {
     } catch(e) {}
 
     const shanghaiSpeakMap = { fr:'Chang-Haï !', en_gb:'Shanghai!', en_us:'Shanghai!', ga:'Shanghai!', nl:'Shanghai!', de:'Shanghai!', es:'¡Shanghái!' };
-    setTimeout(() => speak(shanghaiSpeakMap[LANG] || 'Shanghai!', 1.4, 0.85), 300);
+    setTimeout(() => {
+        if (isCurrent()) speak(shanghaiSpeakMap[LANG], 1.4, 0.85);
+    }, 300);
 
     // Animation visuelle explosive
     const overlay = document.createElement('div');
@@ -1663,7 +1879,7 @@ function animHit(points) {
 
 function animKillerOut(name) {
     const el = document.createElement('div');
-    el.innerHTML = '<div style="font-size:4rem">💀</div><div style="font-size:1.3rem;font-weight:900;margin-top:8px">'+T().eliminated(name)+'</div>';
+    el.innerHTML = '<div style="font-size:4rem">💀</div><div style="font-size:1.3rem;font-weight:900;margin-top:8px">'+escapeHtml(T().eliminated(name))+'</div>';
     el.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);z-index:550;color:#e94560;animation:fadeInPop 0.2s ease';
     document.body.appendChild(el);
     setTimeout(()=>el.remove(), 1400);
@@ -1703,16 +1919,25 @@ function launchConfetti() {
 // =========================================================================
 const _origHandleInput = handleInput;
 handleInput = function(val, isMiss=false) {
-    const beforeBust = S.bust;
-    const beforeWinner = S.winner;
+    if (S.bust || S.winner || S.pendingShanghai || (val === 25 && S.multiplier === 3)) {
+        _origHandleInput(val, isMiss);
+        return;
+    }
+    const beforeSetup = S.setupPhase;
+    const beforeManche = S.currentManche;
     const beforeScores = JSON.stringify(S.scores);
     const beforeCp = S.cp;
     const beforeMult = S.multiplier; 
 
     _origHandleInput(val, isMiss);
 
+    if (S.bust) { soundBust(); animBust(); speak(T().bustSpeak, 1.0, 0.85); return; }
+
     if (isMiss) { soundMiss(); return; }
-    if (S.bust && !beforeBust) { soundBust(); animBust(); speak(T().bustSpeak, 1.0, 0.85); return; }
+    if (beforeSetup || S.currentManche !== beforeManche || S.pendingShanghai) {
+        soundDart();
+        return;
+    }
 
     const p = S.players[beforeCp]?.name;
     if (p && S.scores[p]) {
@@ -1723,16 +1948,17 @@ handleInput = function(val, isMiss=false) {
         if (gained>0) { soundHit(); animHit(gained); }
         else soundDart();
 
-        if (!isMiss) {
-            const multLabel = { 1:'', 2:'Double ', 3:'Triple ' };
-            // Style exclamati : Pitch bas (0.60-0.65) et Volume 1.0 redonnent un effet "micro/stade" puissant
-            if (val === 18) {
-                speak(multLabel[beforeMult] + 'Jean-Pierre !', 1.0, 0.60);
-            } else if (val === 13) {
-                speak(multLabel[beforeMult] + 'Thérèse !', 1.0, 0.65);
-            } else if (val === 19) {
-                // "jojo" s'adapte parfaitement à la synthèse vocale pour prononcer à l'anglo-saxonne
-                speak(multLabel[beforeMult] + 'jojo !', 1.0, 0.62);
+        if (!S.winner) {
+            const nicknames = { 18: 'Jean-Pierre', 13: 'Thérèse', 19: 'jojo' };
+            const multiplierWords = {
+                fr: ['Double', 'Triple'], en_gb: ['Double', 'Triple'], en_us: ['Double', 'Triple'],
+                ga: ['Dúbailte', 'Triarach'], nl: ['Dubbel', 'Driedubbel'],
+                de: ['Doppel', 'Dreifach'], es: ['Doble', 'Triple']
+            };
+            const nickname = nicknames[val];
+            if (nickname) {
+                const word = multiplierWords[LANG][beforeMult - 2];
+                speak(`${word ? word + ' ' : ''}${nickname} !`, 1.0, val === 13 ? 0.65 : 0.60);
             }
         }
         S.players.forEach(pl=>{
@@ -1746,62 +1972,18 @@ handleInput = function(val, isMiss=false) {
 const _origUndo = undo;
 undo = function() { soundUndo(); _origUndo(); };
 
-// =========================================================================
-// MODIFICATION 3 : ANNONCE DU VAINQUEUR & LEADERBOARD DES AUTRES JOUEURS
-// =========================================================================
-const _origFinalizeManche = finalizeManche;
-finalizeManche = function(pName) {
-    soundMancheWin();
-    speak("Victoire de " + pName + " !", 1.0, 0.85);
-    _origFinalizeManche(pName);
-};
-
-const _origRenderGame = renderGame;
-renderGame = function() {
-    if (S.winner) {
-        // Collecte et formatage des scores des perdants
-        let classement = S.players
-            .filter(p => p.name !== S.winner)
-            .map(p => {
-                let scoreText = '';
-                if (S.game === 'x01') scoreText = (S.scores[p.name]?.score ?? 0) + ' pts restants';
-                else if (S.game === 'chateau') scoreText = (S.scores[p.name]?.bricks ?? 0) + ' briques';
-                else if (S.game === 'cricket' || S.game === 'capital' || S.game === 'follow') scoreText = (S.scores[p.name]?.points ?? 0) + ' points';
-                else if (S.game === 'killer') scoreText = S.scores[p.name]?.out ? 'Éliminé' : (S.scores[p.name]?.lives ?? 0) + ' vies';
-                
-                return {
-                    name: p.name,
-                    scoreVal: S.scores[p.name]?.points || S.scores[p.name]?.bricks || -(S.scores[p.name]?.score || 0),
-                    text: scoreText
-                };
-            });
-
-        // Tri du meilleur score au moins bon (déjà inversé mathématiquement pour le x01)
-        classement.sort((a, b) => b.scoreVal - a.scoreVal);
-
-        let classementHtml = `<div style="margin-top: 25px; padding: 15px; background: rgba(0,0,0,0.4); border-radius: 15px; border: 1px solid rgba(255,255,255,0.1); text-align: left; max-width: 320px; margin-left: auto; margin-right: auto;">
-            <h3 style="color: var(--c-accent); margin-bottom: 12px; font-size: 1.1rem; text-align: center; font-family: sans-serif;">📊 CLASSEMENT</h3>`;
-        
-        classement.forEach((item, index) => {
-            classementHtml += `<div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.95rem; font-family: sans-serif; color: #fff;">
-                <span>${index + 2}e.&nbsp;&nbsp;<b>${item.name}</b>&nbsp;</span>
-                <span style="color: var(--c-accent); font-weight: bold; margin-left: 15px;">${item.text}</span>
-            </div>`;
-        });
-        classementHtml += `</div>`;
-
-        // Injecter le tableau juste en dessous des boutons sur l'écran de fin
-        let baseHtml = _origRenderGame();
-        return baseHtml.replace('</button>', '</button>' + classementHtml);
-    }
-    return _origRenderGame();
-};
+document.documentElement.lang = VOICE_LOCALES[LANG];
+if (S.pendingShanghai) finalizeManche(S.pendingShanghai, false);
+else {
+    render();
+    if (S.bust) scheduleBustEnd();
+}
 </script>
 
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js')
+                navigator.serviceWorker.register('./service-worker.js')
                     .then(reg => console.log('SW enregistré'))
                     .catch(err => console.log('Erreur SW', err));
             });
