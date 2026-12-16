@@ -5,22 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>🎯 Les Pointures des fléchettes</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
-    <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-    <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
-    <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
-    <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="apple-touch-icon" sizes="57x57" href="icons/apple-touch-icon-57.png">
-    <link rel="apple-touch-icon" sizes="60x60" href="icons/apple-touch-icon-60.png">
-    <link rel="apple-touch-icon" sizes="72x72" href="icons/apple-touch-icon-72.png">
-    <link rel="apple-touch-icon" sizes="76x76" href="icons/apple-touch-icon-76.png">
-    <link rel="apple-touch-icon" sizes="114x114" href="icons/apple-touch-icon-114.png">
-    <link rel="apple-touch-icon" sizes="120x120" href="icons/apple-touch-icon-120.png">
-    <link rel="apple-touch-icon" sizes="144x144" href="icons/apple-touch-icon-144.png">
-    <link rel="apple-touch-icon" sizes="152x152" href="icons/apple-touch-icon-152.png">
-    <link rel="apple-touch-icon" sizes="167x167" href="icons/apple-touch-icon-167.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
+    <link rel="icon" href="favicon.ico?v=4" sizes="16x16 32x32 48x48 64x64">
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png?v=4">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=4">
+    <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png?v=4">
+    <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png?v=4">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
+    <link rel="apple-touch-icon" sizes="57x57" href="icons/apple-touch-icon-57.png?v=4">
+    <link rel="apple-touch-icon" sizes="60x60" href="icons/apple-touch-icon-60.png?v=4">
+    <link rel="apple-touch-icon" sizes="72x72" href="icons/apple-touch-icon-72.png?v=4">
+    <link rel="apple-touch-icon" sizes="76x76" href="icons/apple-touch-icon-76.png?v=4">
+    <link rel="apple-touch-icon" sizes="114x114" href="icons/apple-touch-icon-114.png?v=4">
+    <link rel="apple-touch-icon" sizes="120x120" href="icons/apple-touch-icon-120.png?v=4">
+    <link rel="apple-touch-icon" sizes="144x144" href="icons/apple-touch-icon-144.png?v=4">
+    <link rel="apple-touch-icon" sizes="152x152" href="icons/apple-touch-icon-152.png?v=4">
+    <link rel="apple-touch-icon" sizes="167x167" href="icons/apple-touch-icon-167.png?v=4">
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=4">
+    <link rel="apple-touch-icon" sizes="512x512" href="icons/lucko-touch-512.png">
     <meta name="theme-color" content="#e94560">
     <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
     <style>
@@ -205,7 +206,13 @@ box-shadow:0 0 12px #ff3131 !important;
 </style>
 
 <style>
+    html { font-size: clamp(16px, calc(12px + 0.8vmin), 25px); }
     body { min-height: 100dvh; }
+    @media (min-width: 760px) {
+        .num-btn { font-size: 1.15rem; }
+        .cricket-table { font-size: 1rem; }
+        .winner-box { width: min(100%, 32rem); }
+    }
     .container {
         width: 100%;
         max-width: none;
@@ -1429,9 +1436,26 @@ box-shadow:0 0 12px #ff3131 !important;
         return score.points;
     }
 
+    function cricketProgress(player) {
+        const marks = [20, 19, 18, 17, 16, 15, 25].map(value =>
+            Math.min(3, S.scores[player.name][value] || 0));
+        return {
+            closed: marks.filter(value => value === 3).length,
+            marks: marks.reduce((sum, value) => sum + value, 0)
+        };
+    }
+
     function rankedPlayers() {
         // À score égal, le tri stable garde l'ordre configuré avant le match.
-        return [...S.players].sort((a, b) => rankingValue(b) - rankingValue(a));
+        return [...S.players].sort((a, b) => {
+            if (S.game === 'cricket') {
+                const first = cricketProgress(a);
+                const second = cricketProgress(b);
+                return second.closed - first.closed || second.marks - first.marks ||
+                    rankingValue(b) - rankingValue(a);
+            }
+            return rankingValue(b) - rankingValue(a);
+        });
     }
 
     function checkWinner() {
@@ -1464,7 +1488,7 @@ box-shadow:0 0 12px #ff3131 !important;
         const matchWon = S.wins[pName] >= S.matchType;
         if (announce) {
             soundMancheWin();
-            speak(T().mancheWon(pName), 1.0, 0.85, VOICE_LOCALES[LANG], true);
+            speak(TRANSLATIONS.fr.mancheWon(pName), 1.25, 1.05, 'fr-FR', true);
         }
         if (matchWon) {
             S.winner = pName;
@@ -1665,6 +1689,15 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
             if (S.game === 'x01') return `${score.score} ${labels.remaining}`;
             if (S.game === 'chateau') return `${score.bricks} ${labels.bricks}`;
             if (S.game === 'killer') return score.out ? labels.out : `${score.lives} ${labels.lives}`;
+            if (S.game === 'cricket') {
+                const progress = cricketProgress(player);
+                const closedLabels = {
+                    fr: 'cibles fermées', en_gb: 'targets closed', en_us: 'targets closed',
+                    ga: 'spriocanna dúnta', nl: 'gesloten doelen', de: 'geschlossene Ziele',
+                    es: 'objetivos cerrados'
+                };
+                return `${progress.closed}/7 ${closedLabels[LANG]} · ${progress.marks}/21 ✓ · ${score.points} ${labels.points}`;
+            }
             return `${score.points} ${labels.points}`;
         }
 
@@ -1687,7 +1720,7 @@ ${target ? `<span class="target-inline">${target}</span>` : ''}
         app.innerHTML = S.screen === 'setup' ? renderSetup() : renderGame();
     }
 
-    function speak(text, pitch = 1.1, rate = 0.9, locale = VOICE_LOCALES[LANG], queue = false) {
+    function speak(text, pitch = 1.1, rate = 0.9, locale = 'fr-FR', queue = false) {
         const synthesis = window.speechSynthesis;
         if (!synthesis || !window.SpeechSynthesisUtterance) return;
         const utterance = new SpeechSynthesisUtterance(text);
@@ -1783,9 +1816,8 @@ function animShanghai(callback, isCurrent) {
         }, 420);
     } catch(e) {}
 
-    const shanghaiSpeakMap = { fr:'Chang-Haï !', en_gb:'Shanghai!', en_us:'Shanghai!', ga:'Shanghai!', nl:'Shanghai!', de:'Shanghai!', es:'¡Shanghái!' };
     setTimeout(() => {
-        if (isCurrent()) speak(shanghaiSpeakMap[LANG], 1.4, 0.85);
+        if (isCurrent()) speak('Chang-Haï !', 1.3, 1.05);
     }, 300);
 
     // Animation visuelle explosive
@@ -1947,9 +1979,18 @@ handleInput = function(val, isMiss=false) {
 
     _origHandleInput(val, isMiss);
 
-    if (S.bust) { soundBust(); animBust(); speak(T().bustSpeak, 1.0, 0.85); return; }
+    if (S.bust) { soundBust(); animBust(); speak('Bust !', 1.1, 1.0); return; }
 
     if (isMiss) { soundMiss(); return; }
+    if (val === 25 && !beforeSetup) {
+        const word = beforeMult === 2 ? 'Double ' : '';
+        const bullWords = {
+            fr: 'Bull !', en_gb: 'Bull!', en_us: 'Bull!', ga: 'Bull!',
+            nl: 'Bull!', de: 'Bull!', es: '¡Bull!'
+        };
+        speak(`${word}Éric !`, 1.25, 1.08, 'fr-FR', S.winner !== null || S.currentManche !== beforeManche);
+        speak(bullWords[LANG], 1.2, 1.05, VOICE_LOCALES[LANG], true);
+    }
     if (beforeSetup || S.currentManche !== beforeManche || S.pendingShanghai) {
         soundDart();
         return;
@@ -1965,16 +2006,11 @@ handleInput = function(val, isMiss=false) {
         else soundDart();
 
         if (!S.winner) {
-            const nicknames = { 18: 'Jean-Pierre', 13: 'Thérèse', 19: 'jojo' };
-            const multiplierWords = {
-                fr: ['Double', 'Triple'], en_gb: ['Double', 'Triple'], en_us: ['Double', 'Triple'],
-                ga: ['Dúbailte', 'Triarach'], nl: ['Dubbel', 'Driedubbel'],
-                de: ['Doppel', 'Dreifach'], es: ['Doble', 'Triple']
-            };
+            const nicknames = { 18: 'Jean-Pierre', 13: 'Thérèse', 19: 'Jojo' };
             const nickname = nicknames[val];
             if (nickname) {
-                const word = multiplierWords[LANG][beforeMult - 2];
-                speak(`${word ? word + ' ' : ''}${nickname} !`, 1.0, val === 13 ? 0.65 : 0.60);
+                const word = { 2: 'Double', 3: 'Triple' }[beforeMult];
+                speak(`${word ? word + ' ' : ''}${nickname} !`, 1.25, 1.08, 'fr-FR');
             }
         }
         S.players.forEach(pl=>{

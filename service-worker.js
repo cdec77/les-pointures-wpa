@@ -1,14 +1,14 @@
 const CACHE_PREFIX = 'luckos-darts-';
-const CACHE_NAME = CACHE_PREFIX + 'v3';
+const CACHE_NAME = CACHE_PREFIX + 'v5';
 const APP_SHELL = './index.html';
 const LOCAL_ASSETS = [
     APP_SHELL, './manifest.json', './Lucko.png',
-    './apple-touch-icon.png', './favicon.ico',
+    './apple-touch-icon.png?v=4', './favicon.ico?v=4', './icons/lucko-touch-512.png',
     './icons/icon-284.png',
-    ...[57, 60, 72, 76, 114, 120, 144, 152, 167, 180].map(size => `./icons/apple-touch-icon-${size}.png`),
+    ...[57, 60, 72, 76, 114, 120, 144, 152, 167, 180].map(size => `./icons/apple-touch-icon-${size}.png?v=4`),
     ...[48, 72, 96, 128, 144, 152, 180, 192, 256, 320, 384, 512, 768, 1024].map(size => `./icons/icon-${size}.png`),
     ...[192, 512].map(size => `./icons/maskable-${size}.png`),
-    ...[16, 32, 48, 64].map(size => `./icons/favicon-${size}.png`)
+    ...[16, 32, 48, 64].map(size => `./icons/favicon-${size}.png?v=4`)
 ];
 
 self.addEventListener('install', event => {
@@ -45,18 +45,20 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    const isLocalAsset = LOCAL_ASSETS.some(asset => url.href === new URL(asset, scope).href);
+    const localAsset = LOCAL_ASSETS.map(asset => new URL(asset, scope)).find(asset =>
+        url.href === asset.href ||
+        (!url.search && asset.search === '?v=4' && url.origin === asset.origin && url.pathname === asset.pathname));
     const isGoogleFont = url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com';
-    if (!isLocalAsset && !isGoogleFont) return;
+    if (!localAsset && !isGoogleFont) return;
 
     event.respondWith((async () => {
         const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(request);
+        const cached = await cache.match(localAsset || request);
         if (cached) return cached;
         const response = await fetch(request);
         if (response.ok || response.type === 'opaque') {
             try {
-                await cache.put(request, response.clone());
+                await cache.put(localAsset || request, response.clone());
             } catch {
                 // La ressource reste utilisable quand le cache facultatif est indisponible.
             }

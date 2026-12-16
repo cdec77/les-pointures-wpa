@@ -324,14 +324,16 @@ répond à tous les critères modernes de distribution logicielle :
 Accompagnée de son fichier `manifest.json`, elle définit une icône dédiée,
 une couleur de thème (`#e94560`) et un mode d'affichage `standalone` pour
 retirer la barre d'adresse du navigateur web.
-2. INSTALLATION SUR ÉCRAN D'ACCUEIL :
-* Sur iOS (Safari) : Cliquez sur l'icône de partage ⎋ puis sélectionnez
-"Sur l'écran d'accueil".
-* Sur Android (Chrome) : Cliquez sur les 3 petits points verticaux puis
-sélectionnez "Installer l'application".
-L'application sera accessible sous forme d'icône d'application classique, sans
-aucune interface de navigateur autour, s'ouvrant en plein écran natif.
-
+2. INSTALLATION SUR ÉCRAN D’ACCUEIL
+* Sur iPhone ou iPad, ouvrir l’adresse du site dans Safari, toucher Partager,
+  puis « Sur l’écran d’accueil ». La page déclare des icônes Apple de 57 à
+  180 pixels, dont 167 pixels pour iPad, et fournit une icône par défaut.
+* Sur Android ou ordinateur, utiliser l’option d’installation du navigateur
+  lorsqu’elle est proposée. Le manifeste inclut des PNG de 48 à 1 024 pixels
+  et des icônes adaptatives. La page fournit aussi des favicons PNG et ICO.
+* Si un ancien raccourci affiche encore une lettre, recharger le site dans
+  Safari après le déploiement et vérifier l’aperçu en l’ajoutant à nouveau.
+  Terminer toute partie en cours avant de retirer l’ancien raccourci.
 
 3. ÉCRANS ET MISE EN CACHE
 L'interface utilise la largeur disponible et s'adapte en portrait et en paysage.
@@ -339,7 +341,8 @@ Le zoom du navigateur reste disponible. La mise en cache hors ligne se fait
 après le premier chargement en HTTPS ou sur localhost. Les polices externes
 peuvent utiliser les polices de secours si elles ne sont pas encore en cache.
 
-Les annonces utilisent la langue sélectionnée et les voix du navigateur.
+Les annonces et les prénoms utilisent le français de France. Le mot « bull »
+utilise la langue sélectionnée. Les voix disponibles dépendent de l’appareil.
 Le bouton 🐇 « Fumier de lapin » joue la réplique en français dans chaque langue.
 Pour les modes départagés au score, une égalité se résout selon l'ordre de
 passage défini au lancement du match.
@@ -384,3 +387,15 @@ visent le centre !"
 ```
 
 ```
+
+MISE À JOUR DU 16 DÉCEMBRE 2026
+La taille des textes augmente progressivement selon la largeur et la hauteur
+de l’écran, de 16 à 25 pixels pour la taille de base.
+Le bull simple (25) et le double bull (50) déclenchent « Éric ! », puis « bull »
+dans la langue sélectionnée, sauf en cas de bust.
+Les prénoms sont prononcés avec une intonation plus vive en français de France.
+Au Cricket, les autres joueurs sont classés selon les cibles fermées, puis
+le total des marques (plafonné à trois par cible), puis les points.
+En Standard, le plus de points départage. En Inversé, le moins de points
+départage. L’ordre de passage départage une égalité complète.
+Les conditions de victoire du Cricket restent celles des règles du jeu.
